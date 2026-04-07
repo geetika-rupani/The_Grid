@@ -5,7 +5,9 @@ import { authApi } from '../lib/api'
 export default function Signup() {
   const [formData, setFormData] = useState({
     username: '',
+    email: '',
     displayName: '',
+    role: 'player', // Default role
     password: '',
     confirmPassword: ''
   })
@@ -34,6 +36,14 @@ export default function Signup() {
       return 'Username can only contain letters, numbers, and underscores.'
     }
 
+    if (!formData.email.trim()) {
+      return 'Email is required.'
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      return 'Email is not valid.'
+    }
+
     if (!formData.displayName.trim()) {
       return 'Display name is required.'
     }
@@ -48,6 +58,11 @@ export default function Signup() {
 
     if (formData.password !== formData.confirmPassword) {
       return 'Passwords do not match.'
+    }
+
+    const validRoles = ['player', 'captain']
+    if (!validRoles.includes(formData.role)) {
+      return 'Invalid role selected.'
     }
 
     return null
@@ -66,8 +81,14 @@ export default function Signup() {
     setLoading(true)
 
     try {
-      console.log('Attempting signup with:', { username: formData.username, displayName: formData.displayName })
-      const data = await authApi.signup(formData.username, formData.displayName, formData.password)
+      console.log('Attempting signup with:', { username: formData.username, email: formData.email, displayName: formData.displayName })
+      const data = await authApi.signup(
+        formData.username,
+        formData.email,
+        formData.displayName,
+        formData.password,
+        formData.role,
+      )
       console.log('Signup successful:', data)
 
       // Redirect to login page after successful signup
@@ -114,6 +135,20 @@ export default function Signup() {
                 </div>
 
                 <div className="mb-3">
+                  <label htmlFor="email" className="grid-label">Email</label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    className="form-control grid-input"
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="email@example.com"
+                    autoComplete="email"
+                  />
+                </div>
+
+                <div className="mb-3">
                   <label htmlFor="displayName" className="grid-label">Display Name</label>
                   <input
                     id="displayName"
@@ -125,6 +160,23 @@ export default function Signup() {
                     placeholder="Your Display Name"
                     autoComplete="name"
                   />
+                </div>
+
+                <div className="mb-3">
+                  <label htmlFor="role" className="grid-label">Role</label>
+                  <select
+                    id="role"
+                    name="role"
+                    className="form-control grid-input"
+                    value={formData.role}
+                    onChange={handleChange}
+                  >
+                    <option value="player">Player</option>
+                    <option value="captain">Team Captain</option>
+                  </select>
+                  <small className="form-text text-muted" style={{ color: 'var(--text-muted)' }}>
+                    Select your role. Team captains can manage teams and members.
+                  </small>
                 </div>
 
                 <div className="mb-3">

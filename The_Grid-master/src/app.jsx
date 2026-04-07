@@ -6,9 +6,11 @@ import Challenges from './pages/Challenges'
 import Scoreboard from './pages/Scoreboard'
 import GMPanel from './pages/GMPanel'
 import Teams from './pages/Teams'
+import CaptainDashboard from './pages/CaptainDashboard'
+import AdminDashboard from './pages/AdminDashboard'
 import Navbar from './components/Navbar'
 
-function ProtectedRoute({ children, requiredRole }) {
+function ProtectedRoute({ children, requiredRoles }) {
   const { user, bootstrapping } = useAuth()
 
   if (bootstrapping) {
@@ -22,7 +24,7 @@ function ProtectedRoute({ children, requiredRole }) {
   }
 
   if (!user) return <Navigate to="/login" replace />
-  if (requiredRole && user.role !== requiredRole) {
+  if (requiredRoles && !requiredRoles.includes(user.role)) {
     return <Navigate to="/challenges" replace />
   }
   return children
@@ -52,8 +54,18 @@ export default function App() {
               <Teams />
             </ProtectedRoute>
           } />
+          <Route path="/captain" element={
+            <ProtectedRoute requiredRoles={["captain"]}>
+              <CaptainDashboard />
+            </ProtectedRoute>
+          } />
+          <Route path="/admin" element={
+            <ProtectedRoute requiredRoles={["admin"]}>
+              <AdminDashboard />
+            </ProtectedRoute>
+          } />
           <Route path="/gm" element={
-            <ProtectedRoute requiredRole="gm">
+            <ProtectedRoute requiredRoles={["gm"]}>
               <GMPanel />
             </ProtectedRoute>
           } />

@@ -1,20 +1,26 @@
 import express from "express";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import { authRequired } from "../middleware/auth.js";
 import { logActivity } from "./activityLogs.js";
 
 const router = express.Router();
 
-router.post("/signup", async (req, res) => {
-  const { username, displayName, password } = req.body;
+router.post("/register", async (req, res) => {
+  const { username, email, displayName, password, role = "player" } = req.body;
 
-  console.log("Signup attempt:", { username, displayName, hasPassword: !!password });
-
-  if (!username || !displayName || !password) {
+  if (!username || !email || !displayName || !password) {
     return res
       .status(400)
-      .json({ message: "Username, display name, and password are required." });
+      .json({ message: "Username, email, display name, and password are required." });
+  }
+
+  const validRoles = ["player", "captain"];
+  if (!validRoles.includes(role)) {
+    return res
+      .status(400)
+      .json({ message: "Invalid role. Must be 'player' or 'captain'." });
   }
 
   if (username.length < 3) {
@@ -36,15 +42,18 @@ router.post("/signup", async (req, res) => {
   }
 
   try {
-    // Check if username already exists
+    // Check if username or email already exists
     const existingUser = await User.findOne({
-      username: username.toLowerCase(),
+      $or: [
+        { username: username.toLowerCase() },
+        { email: email.toLowerCase() }
+      ]
     });
 
     if (existingUser) {
       return res
         .status(409)
-        .json({ message: "Username already exists." });
+        .json({ message: "Username or email already exists." });
     }
 
     // Hash password
@@ -53,29 +62,33 @@ router.post("/signup", async (req, res) => {
     // Create user
     const user = await User.create({
       username: username.toLowerCase(),
+      email: email.toLowerCase(),
       displayName: displayName.trim(),
       passwordHash,
-      role: "player", // Default role
+      role: role, // Use the role from request
       team: null, // No team initially
     });
 
-    console.log("User created successfully:", user.username);
-
-    // Log activity
-    await logActivity(user._id, "signup", `User ${user.username} signed up`);
+    const token = jwt.sign(
+      { sub: user._id.toString(), role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" },
+    );
 
     return res.status(201).json({
+      token,
       message: "Account created successfully.",
       user: {
         id: user._id,
         username: user.username,
+        email: user.email,
         displayName: user.displayName,
         role: user.role,
         team: user.team,
       },
     });
   } catch (error) {
-    console.error("Signup error:", error);
+    console.error("Register error:", error);
     return res
       .status(500)
       .json({ message: "Failed to create account. Please try again." });
@@ -95,7 +108,7 @@ router.post("/login", async (req, res) => {
     username: username.toLowerCase(),
   }).populate("team", "name slug");
 
-  if (!user) {
+  if (!user || user.isBanned) {
     return res.status(401).json({ message: "Invalid username or password." });
   }
 
@@ -104,13 +117,17 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ message: "Invalid username or password." });
   }
 
-  // Create session
-  req.session.userId = user._id.toString();
+  const token = jwt.sign(
+    { sub: user._id.toString(), role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" },
+  );
 
   // Log activity
   await logActivity(user._id, "login", `User ${user.username} logged in`);
 
   return res.json({
+    token,
     user: {
       id: user._id,
       username: user.username,
@@ -135,17 +152,8 @@ router.get("/me", authRequired, async (req, res) => {
 });
 
 router.post("/logout", authRequired, async (req, res) => {
-  // Log activity before destroying session
   await logActivity(req.user._id, "logout", `User ${req.user.username} logged out`);
-
-  req.session.destroy((err) => {
-    if (err) {
-      console.error("Session destroy error:", err);
-      return res.status(500).json({ message: "Failed to logout." });
-    }
-    res.clearCookie("connect.sid");
-    return res.json({ message: "Logged out successfully." });
-  });
+  return res.json({ message: "Logged out successfully." });
 });
 
 export default router;

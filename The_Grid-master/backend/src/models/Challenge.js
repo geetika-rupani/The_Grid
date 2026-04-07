@@ -8,6 +8,7 @@ const challengeSchema = new mongoose.Schema(
     description: { type: String, default: "" },
     flagHash: { type: String, required: true, select: false },
     isActive: { type: Boolean, default: true },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true },
 );

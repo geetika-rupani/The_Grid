@@ -1,5 +1,5 @@
 import { useEffect, useState, createContext, useContext } from 'react'
-import { authApi } from '../lib/api'
+import { authApi, persistToken, clearToken } from '../lib/api'
 
 export const AuthContext = createContext()
 
@@ -31,7 +31,8 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  const login = ({ user: userData }) => {
+  const login = ({ token, user: userData }) => {
+    persistToken(token)
     setUser(userData)
   }
 
@@ -41,6 +42,7 @@ export function AuthProvider({ children }) {
     } catch (error) {
       console.error('Logout error:', error)
     } finally {
+      clearToken()
       setUser(null)
     }
   }

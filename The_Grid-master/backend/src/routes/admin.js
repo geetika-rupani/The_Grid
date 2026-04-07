@@ -8,7 +8,7 @@ import { hashFlag } from "../utils/flag.js";
 
 const router = express.Router();
 
-router.use(authRequired, requireRole("gm"));
+router.use(authRequired, requireRole("admin"));
 
 router.get("/stats", async (_req, res) => {
   const [teamCount, userCount, challengeCount, submissionCount] =
@@ -111,6 +111,79 @@ router.delete("/challenges/:id", async (req, res) => {
   await Submission.deleteMany({ challenge: deleted._id });
 
   res.json({ message: "Challenge deleted." });
+});
+
+// Get all users
+router.get("/users", async (_req, res) => {
+  try {
+    const users = await User.find({})
+      .populate("team", "name")
+      .select("-passwordHash");
+
+    res.json({ users });
+  } catch (error) {
+    console.error("Get users error:", error);
+    res.status(500).json({ message: "Failed to get users." });
+  }
+});
+
+// Ban/unban user
+router.patch("/ban-user", async (req, res) => {
+  const { userId, isBanned } = req.body;
+
+  if (!userId || isBanned === undefined) {
+    return res.status(400).json({ message: "User ID and ban status are required." });
+  }
+
+  try {
+    const user = await User.findByIdAndUpdate(userId, { isBanned }, { new: true });
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    res.json({
+      message: `User ${isBanned ? "banned" : "unbanned"} successfully.`,
+      user: {
+        id: user._id,
+        username: user.username,
+        isBanned: user.isBanned,
+      },
+    });
+  } catch (error) {
+    console.error("Ban user error:", error);
+    res.status(500).json({ message: "Failed to update user ban status." });
+  }
+});
+
+// Get submissions
+router.get("/submissions", async (_req, res) => {
+  try {
+    const submissions = await Submission.find({})
+      .populate("user", "username displayName")
+      .populate("team", "name")
+      .populate("challenge", "name category value")
+      .sort({ createdAt: -1 });
+
+    res.json({ submissions });
+  } catch (error) {
+    console.error("Get submissions error:", error);
+    res.status(500).json({ message: "Failed to get submissions." });
+  }
+});
+
+// Game control (placeholder for start/stop/reset)
+router.post("/game-control", async (req, res) => {
+  const { action } = req.body; // start, stop, reset
+
+  if (!["start", "stop", "reset"].includes(action)) {
+    return res.status(400).json({ message: "Invalid action. Must be start, stop, or reset." });
+  }
+
+  // Implement game control logic here
+  // For now, just return success
+
+  res.json({ message: `Game ${action} action executed.` });
 });
 
 export default router;

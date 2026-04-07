@@ -40,6 +40,10 @@ export default function Login() {
 
       if (data.user.role === 'gm') {
         navigate('/gm')
+      } else if (data.user.role === 'admin') {
+        navigate('/admin')
+      } else if (data.user.role === 'captain') {
+        navigate('/captain')
       } else {
         navigate('/challenges')
       }
@@ -110,6 +114,8 @@ export default function Login() {
                 fontFamily: 'Share Tech Mono, monospace'
               }}>
                 <div>player: player1 / pass123</div>
+                <div>captain: captain1 / admin123</div>
+                <div>admin: admin1 / admin123</div>
                 <div>gm: gmaster / admin123</div>
               </div>
             </div>

@@ -13,6 +13,9 @@ const teamSchema = new mongoose.Schema(
     bio: { type: String, default: "" },
     country: { type: String, default: "" },
     avatarUrl: { type: String, default: "" },
+    captain: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    members: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    score: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

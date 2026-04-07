@@ -41,29 +41,47 @@ const teams = [
 const users = [
   {
     username: "player1",
+    email: "player1@example.com",
     displayName: "Player One",
     role: "player",
     team: "0xdeadbeef",
   },
   {
     username: "player2",
+    email: "player2@example.com",
     displayName: "Player Two",
     role: "player",
     team: "nullpointers",
   },
   {
     username: "player3",
+    email: "player3@example.com",
     displayName: "Player Three",
     role: "player",
     team: "segfault-squad",
   },
   {
     username: "player4",
+    email: "player4@example.com",
     displayName: "Player Four",
     role: "player",
     team: "shell-shocked",
   },
-  { username: "gmaster", displayName: "Game Master", role: "gm", team: null },
+  {
+    username: "captain1",
+    email: "captain1@example.com",
+    displayName: "Captain One",
+    role: "captain",
+    team: null,
+  },
+  {
+    username: "admin1",
+    email: "admin1@example.com",
+    displayName: "Admin One",
+    role: "admin",
+    team: null,
+  },
+  { username: "gmaster", displayName: "Game Master", email: "gm@example.com", role: "gm", team: null },
 ];
 
 const challenges = [
@@ -108,30 +126,79 @@ async function run() {
     Challenge.deleteMany({}),
   ]);
 
-  const insertedTeams = await Team.insertMany(teams);
-  const teamMap = new Map(insertedTeams.map((team) => [team.slug, team]));
-
   const playerPassword = process.env.SEED_PLAYER_PASSWORD || "pass123";
   const adminPassword = process.env.SEED_ADMIN_PASSWORD || "admin123";
 
-  const seededUsers = await Promise.all(
-    users.map(async (u) => {
-      const passwordHash = await bcrypt.hash(
-        u.role === "gm" ? adminPassword : playerPassword,
-        10,
-      );
-      return {
-        username: u.username,
-        displayName: u.displayName,
-        role: u.role,
-        team: u.team ? teamMap.get(u.team)?._id : null,
-        passwordHash,
-      };
-    }),
-  );
+  // Create users first
+  const seededUsers = [];
+  for (const u of users) {
+    const passwordHash = await bcrypt.hash(
+      u.role === "gm" || u.role === "admin" || u.role === "captain" ? adminPassword : playerPassword,
+      10,
+    );
+    const user = await User.create({
+      username: u.username,
+      email: u.email,
+      displayName: u.displayName,
+      role: u.role,
+      passwordHash,
+      team: null, // Will assign later
+    });
+    seededUsers.push(user);
+  }
 
-  await User.insertMany(seededUsers);
+  const userMap = new Map(seededUsers.map((user) => [user.username, user]));
 
+  // Create teams with captains
+  const teamConfigs = [
+    { name: "0xDEADBEEF", slug: "0xdeadbeef", captainUsername: "captain1" },
+    { name: "NullPointers", slug: "nullpointers", captainUsername: "player2" },
+    { name: "SegFault Squad", slug: "segfault-squad", captainUsername: "player3" },
+    { name: "Shell Shocked", slug: "shell-shocked", captainUsername: "player4" },
+  ];
+
+  const insertedTeams = [];
+  for (const config of teamConfigs) {
+    const captain = userMap.get(config.captainUsername);
+    if (captain) {
+      const team = await Team.create({
+        name: config.name,
+        slug: config.slug,
+        bio: `${config.name} team bio.`,
+        country: "US",
+        avatarUrl: `https://api.dicebear.com/9.x/shapes/svg?seed=${config.slug}`,
+        captain: captain._id,
+        members: [captain._id],
+        score: 0,
+      });
+      insertedTeams.push(team);
+
+      // Update captain's team
+      await User.findByIdAndUpdate(captain._id, { team: team._id });
+    }
+  }
+
+  const teamMap = new Map(insertedTeams.map((team) => [team.slug, team]));
+
+  // Assign players to teams
+  const playerAssignments = [
+    { username: "player1", teamSlug: "0xdeadbeef" },
+    { username: "player2", teamSlug: "nullpointers" },
+    { username: "player3", teamSlug: "segfault-squad" },
+    { username: "player4", teamSlug: "shell-shocked" },
+  ];
+
+  for (const assignment of playerAssignments) {
+    const user = userMap.get(assignment.username);
+    const team = teamMap.get(assignment.teamSlug);
+    if (user && team) {
+      await User.findByIdAndUpdate(user._id, { team: team._id });
+      team.members.push(user._id);
+      await team.save();
+    }
+  }
+
+  // Create challenges
   await Challenge.insertMany(
     challenges.map((challenge) => ({
       name: challenge.name,
@@ -140,44 +207,9 @@ async function run() {
       description: challenge.description,
       flagHash: hashFlag(challenge.flag),
       isActive: true,
+      createdBy: seededUsers.find(u => u.role === 'admin')?._id || seededUsers[0]._id,
     })),
   );
-
-  // Create some sample submissions for scoreboard
-  const insertedChallenges = await Challenge.find({});
-  const insertedUsers = await User.find({ role: "player" });
-
-  const sampleSubmissions = [
-    // Player1 solves Cookie Monster and SQL Injection
-    {
-      challenge: insertedChallenges.find(c => c.name === "Cookie Monster")._id,
-      user: insertedUsers.find(u => u.username === "player1")._id,
-      team: teamMap.get("0xdeadbeef")._id,
-      isCorrect: true,
-    },
-    {
-      challenge: insertedChallenges.find(c => c.name === "SQL Injection 101")._id,
-      user: insertedUsers.find(u => u.username === "player1")._id,
-      team: teamMap.get("0xdeadbeef")._id,
-      isCorrect: true,
-    },
-    // Player2 solves Caesar's Secret
-    {
-      challenge: insertedChallenges.find(c => c.name === "Caesar's Secret")._id,
-      user: insertedUsers.find(u => u.username === "player2")._id,
-      team: teamMap.get("nullpointers")._id,
-      isCorrect: true,
-    },
-    // Player3 solves PCAP Detective
-    {
-      challenge: insertedChallenges.find(c => c.name === "PCAP Detective")._id,
-      user: insertedUsers.find(u => u.username === "player3")._id,
-      team: teamMap.get("segfault-squad")._id,
-      isCorrect: true,
-    },
-  ];
-
-  await Submission.insertMany(sampleSubmissions);
 
   console.log("Seed completed successfully.");
   process.exit(0);
